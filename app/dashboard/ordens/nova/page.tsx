@@ -8,12 +8,14 @@ import {
   Trash2, 
   Save, 
   ArrowLeft,
-  UploadCloud,
   Truck,
   DollarSign,
-  Palette
+  Palette,
+  Loader2,
+  X
 } from 'lucide-react';
 import Link from 'next/link';
+import { supabase } from '@/lib/supabase';
 
 interface OrderItem {
   id: string;
@@ -27,7 +29,9 @@ export default function NovaOrdemPage() {
   
   // Section 1: Client
   const [clientSearch, setClientSearch] = useState('');
+  const [searchResults, setSearchResults] = useState<any[]>([]);
   const [selectedClient, setSelectedClient] = useState<any>(null);
+  const [isSearching, setIsSearching] = useState(false);
 
   // Section 2: Order Info
   const [orderNumber, setOrderNumber] = useState('');
@@ -44,20 +48,30 @@ export default function NovaOrdemPage() {
   // Section 5: Transport
   const [hasTransport, setHasTransport] = useState(false);
   const [transportType, setTransportType] = useState('fob'); // fob, carrier, pickup
+  const [carrierName, setCarrierName] = useState('');
+  const [vehiclePlate, setVehiclePlate] = useState('');
+  const [transportReleaseDate, setTransportReleaseDate] = useState('');
 
   // Section 6: Financial
   const [isFinancialReleased, setIsFinancialReleased] = useState(false);
+  const [financialReleaseDate, setFinancialReleaseDate] = useState('');
+
+  const [isSaving, setIsSaving] = useState(false);
 
   // Handlers
-  const handleSearchClient = () => {
-    // Mock client search
+  const handleSearchClient = async () => {
     if (clientSearch.length > 2) {
-      setSelectedClient({
-        name: 'Empresa ABC Ltda',
-        document: '12.345.678/0001-90',
-        email: 'contato@abc.com',
-        phone: '(11) 98765-4321'
-      });
+      setIsSearching(true);
+      const { data, error } = await supabase
+        .from('clients')
+        .select('*')
+        .or(`name.ilike.%${clientSearch}%,document.ilike.%${clientSearch}%`)
+        .limit(5);
+      
+      if (data) {
+        setSearchResults(data);
+      }
+      setIsSearching(false);
     }
   };
 
@@ -75,11 +89,60 @@ export default function NovaOrdemPage() {
     setItems(items.map(item => item.id === id ? { ...item, [field]: value } : item));
   };
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Simulate save
-    alert('Ordem de serviço salva com sucesso!');
-    router.push('/dashboard/ordens');
+    if (!selectedClient) {
+      alert('Por favor, selecione um cliente primeiro.');
+      return;
+    }
+
+    setIsSaving(true);
+
+    // 1. Insert Order
+    const { data: orderData, error: orderError } = await supabase
+      .from('orders')
+      .insert([{
+        number: orderNumber,
+        client_id: selectedClient.id,
+        expedition_date: expeditionDate,
+        has_personalization: hasPersonalization,
+        has_transport: hasTransport,
+        transport_type: hasTransport ? transportType : null,
+        carrier_name: hasTransport && transportType === 'carrier' ? carrierName : null,
+        vehicle_plate: hasTransport && transportType === 'carrier' ? vehiclePlate : null,
+        transport_release_date: hasTransport && transportReleaseDate ? transportReleaseDate : null,
+        is_financial_released: isFinancialReleased,
+        financial_release_date: isFinancialReleased && financialReleaseDate ? financialReleaseDate : null
+      }])
+      .select();
+
+    if (orderError) {
+      alert('Erro ao salvar ordem: ' + orderError.message);
+      setIsSaving(false);
+      return;
+    }
+
+    const orderId = orderData[0].id;
+
+    // 2. Insert Items
+    const itemsToInsert = items.map(item => ({
+      order_id: orderId,
+      quantity: item.quantity,
+      name: item.name,
+      description: item.description
+    }));
+
+    const { error: itemsError } = await supabase
+      .from('order_items')
+      .insert(itemsToInsert);
+
+    setIsSaving(false);
+
+    if (itemsError) {
+      alert('Ordem criada, mas houve um erro ao salvar os itens: ' + itemsError.message);
+    } else {
+      router.push('/dashboard/ordens');
+    }
   };
 
   return (
@@ -96,10 +159,11 @@ export default function NovaOrdemPage() {
         </div>
         <button
           type="submit"
-          className="inline-flex items-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
+          disabled={isSaving}
+          className="inline-flex items-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-70"
         >
-          <Save className="w-4 h-4 mr-2" />
-          Salvar Ordem
+          {isSaving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
+          {isSaving ? 'Salvando...' : 'Salvar Ordem'}
         </button>
       </div>
 
@@ -112,31 +176,61 @@ export default function NovaOrdemPage() {
           </h2>
         </div>
         <div className="p-6">
-          <div className="flex gap-4 mb-6">
-            <div className="flex-1">
-              <label className="block text-sm font-medium text-gray-700 mb-1">Buscar Cliente (CPF, CNPJ ou Nome)</label>
-              <div className="relative">
-                <input
-                  type="text"
-                  className="focus:ring-blue-500 focus:border-blue-500 block w-full pl-3 pr-10 py-2 sm:text-sm border-gray-300 rounded-md border"
-                  placeholder="Digite para buscar..."
-                  value={clientSearch}
-                  onChange={(e) => setClientSearch(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), handleSearchClient())}
-                />
-                <button 
-                  type="button"
-                  onClick={handleSearchClient}
-                  className="absolute inset-y-0 right-0 px-3 flex items-center bg-gray-100 border-l border-gray-300 rounded-r-md hover:bg-gray-200"
-                >
-                  <Search className="h-4 w-4 text-gray-500" />
-                </button>
+          {!selectedClient ? (
+            <div className="flex flex-col gap-4 mb-6">
+              <div className="flex-1 relative">
+                <label className="block text-sm font-medium text-gray-700 mb-1">Buscar Cliente (CPF, CNPJ ou Nome)</label>
+                <div className="relative">
+                  <input
+                    type="text"
+                    className="focus:ring-blue-500 focus:border-blue-500 block w-full pl-3 pr-10 py-2 sm:text-sm border-gray-300 rounded-md border"
+                    placeholder="Digite para buscar..."
+                    value={clientSearch}
+                    onChange={(e) => setClientSearch(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), handleSearchClient())}
+                  />
+                  <button 
+                    type="button"
+                    onClick={handleSearchClient}
+                    className="absolute inset-y-0 right-0 px-3 flex items-center bg-gray-100 border-l border-gray-300 rounded-r-md hover:bg-gray-200"
+                  >
+                    {isSearching ? <Loader2 className="w-4 h-4 text-gray-500 animate-spin" /> : <Search className="h-4 w-4 text-gray-500" />}
+                  </button>
+                </div>
+                
+                {searchResults.length > 0 && (
+                  <div className="absolute z-10 mt-1 w-full bg-white shadow-lg rounded-md border border-gray-200">
+                    <ul className="max-h-60 rounded-md py-1 text-base ring-1 ring-black ring-opacity-5 overflow-auto focus:outline-none sm:text-sm">
+                      {searchResults.map((client) => (
+                        <li
+                          key={client.id}
+                          className="text-gray-900 cursor-pointer select-none relative py-2 pl-3 pr-9 hover:bg-blue-50"
+                          onClick={() => {
+                            setSelectedClient(client);
+                            setSearchResults([]);
+                            setClientSearch('');
+                          }}
+                        >
+                          <div className="flex flex-col">
+                            <span className="font-medium">{client.name}</span>
+                            <span className="text-gray-500 text-xs">{client.document}</span>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
             </div>
-          </div>
-
-          {selectedClient && (
-            <div className="bg-blue-50 rounded-lg p-4 border border-blue-100">
+          ) : (
+            <div className="bg-blue-50 rounded-lg p-4 border border-blue-100 relative">
+              <button 
+                type="button" 
+                onClick={() => setSelectedClient(null)}
+                className="absolute top-4 right-4 text-blue-400 hover:text-blue-600"
+              >
+                <X className="w-5 h-5" />
+              </button>
               <h3 className="font-medium text-blue-900">{selectedClient.name}</h3>
               <div className="mt-2 grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm text-blue-800">
                 <div><strong>Documento:</strong> {selectedClient.document}</div>
@@ -347,11 +441,21 @@ export default function NovaOrdemPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 p-4 bg-gray-50 rounded-lg border border-gray-200">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Nome da Transportadora / Motorista</label>
-                  <input type="text" className="focus:ring-blue-500 focus:border-blue-500 block w-full py-2 px-3 sm:text-sm border-gray-300 rounded-md border" />
+                  <input 
+                    type="text" 
+                    className="focus:ring-blue-500 focus:border-blue-500 block w-full py-2 px-3 sm:text-sm border-gray-300 rounded-md border"
+                    value={carrierName}
+                    onChange={(e) => setCarrierName(e.target.value)}
+                  />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Veículo / Placa</label>
-                  <input type="text" className="focus:ring-blue-500 focus:border-blue-500 block w-full py-2 px-3 sm:text-sm border-gray-300 rounded-md border" />
+                  <input 
+                    type="text" 
+                    className="focus:ring-blue-500 focus:border-blue-500 block w-full py-2 px-3 sm:text-sm border-gray-300 rounded-md border"
+                    value={vehiclePlate}
+                    onChange={(e) => setVehiclePlate(e.target.value)}
+                  />
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block text-sm font-medium text-gray-700 mb-1">Anexos (Documentos/Fotos)</label>
@@ -362,7 +466,12 @@ export default function NovaOrdemPage() {
             
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Data de Liberação (Transporte)</label>
-              <input type="date" className="focus:ring-blue-500 focus:border-blue-500 block w-full py-2 px-3 sm:text-sm border-gray-300 rounded-md border max-w-xs" />
+              <input 
+                type="date" 
+                className="focus:ring-blue-500 focus:border-blue-500 block w-full py-2 px-3 sm:text-sm border-gray-300 rounded-md border max-w-xs"
+                value={transportReleaseDate}
+                onChange={(e) => setTransportReleaseDate(e.target.value)}
+              />
             </div>
           </div>
         ) : (
@@ -408,7 +517,12 @@ export default function NovaOrdemPage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Data de Liberação (NF)</label>
-                <input type="date" className="focus:ring-blue-500 focus:border-blue-500 block w-full py-2 px-3 sm:text-sm border-gray-300 rounded-md border" />
+                <input 
+                  type="date" 
+                  className="focus:ring-blue-500 focus:border-blue-500 block w-full py-2 px-3 sm:text-sm border-gray-300 rounded-md border"
+                  value={financialReleaseDate}
+                  onChange={(e) => setFinancialReleaseDate(e.target.value)}
+                />
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Anexar Nota Fiscal (PDF)</label>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { 
   Search, 
@@ -11,30 +11,45 @@ import {
   CheckCircle2, 
   List,
   Edit2,
-  Eye
+  Eye,
+  Loader2
 } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
 
 interface Order {
-  id: number;
+  id: string;
   number: string;
-  clientName: string;
-  expeditionDate: string;
+  expedition_date: string;
   status: 'aberto' | 'producao_prazo' | 'producao_vencendo' | 'finalizado';
+  clients: { name: string };
 }
-
-const mockOrders: Order[] = [
-  { id: 1, number: '1500', clientName: 'Empresa ABC Ltda', expeditionDate: '2026-04-10', status: 'aberto' },
-  { id: 2, number: '1501', clientName: 'João da Silva', expeditionDate: '2026-04-15', status: 'producao_prazo' },
-  { id: 3, number: '1502', clientName: 'Maria Oliveira', expeditionDate: '2026-04-06', status: 'producao_vencendo' },
-  { id: 4, number: '1499', clientName: 'Tech Solutions', expeditionDate: '2026-04-01', status: 'finalizado' },
-];
 
 export default function OrdensPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [activeFilter, setActiveFilter] = useState<string | null>(null);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const filteredOrders = mockOrders.filter(order => {
-    const matchesSearch = order.number.includes(searchTerm) || order.clientName.toLowerCase().includes(searchTerm.toLowerCase());
+  useEffect(() => {
+    const fetchOrders = async () => {
+      setIsLoading(true);
+      const { data, error } = await supabase
+        .from('orders')
+        .select('id, number, expedition_date, status, clients(name)')
+        .order('created_at', { ascending: false });
+      
+      if (data) {
+        setOrders(data as any);
+      }
+      setIsLoading(false);
+    };
+
+    fetchOrders();
+  }, []);
+
+  const filteredOrders = orders.filter(order => {
+    const clientName = order.clients?.name || '';
+    const matchesSearch = order.number.includes(searchTerm) || clientName.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesFilter = activeFilter ? order.status === activeFilter : true;
     return matchesSearch && matchesFilter;
   });
@@ -43,7 +58,7 @@ export default function OrdensPage() {
     { 
       id: 'aberto', 
       name: 'Em Aberto', 
-      count: mockOrders.filter(o => o.status === 'aberto').length, 
+      count: orders.filter(o => o.status === 'aberto').length, 
       icon: FileText, 
       color: 'bg-gray-100 text-gray-800 border-gray-200 hover:bg-gray-200',
       iconColor: 'text-gray-500'
@@ -51,7 +66,7 @@ export default function OrdensPage() {
     { 
       id: 'producao_prazo', 
       name: 'Produção (No Prazo)', 
-      count: mockOrders.filter(o => o.status === 'producao_prazo').length, 
+      count: orders.filter(o => o.status === 'producao_prazo').length, 
       icon: Clock, 
       color: 'bg-blue-50 text-blue-800 border-blue-200 hover:bg-blue-100',
       iconColor: 'text-blue-500'
@@ -59,7 +74,7 @@ export default function OrdensPage() {
     { 
       id: 'producao_vencendo', 
       name: 'Vencem na Semana', 
-      count: mockOrders.filter(o => o.status === 'producao_vencendo').length, 
+      count: orders.filter(o => o.status === 'producao_vencendo').length, 
       icon: AlertCircle, 
       color: 'bg-yellow-50 text-yellow-800 border-yellow-200 hover:bg-yellow-100',
       iconColor: 'text-yellow-500'
@@ -67,7 +82,7 @@ export default function OrdensPage() {
     { 
       id: 'finalizado', 
       name: 'Finalizadas', 
-      count: mockOrders.filter(o => o.status === 'finalizado').length, 
+      count: orders.filter(o => o.status === 'finalizado').length, 
       icon: CheckCircle2, 
       color: 'bg-green-50 text-green-800 border-green-200 hover:bg-green-100',
       iconColor: 'text-green-500'
@@ -75,7 +90,7 @@ export default function OrdensPage() {
     { 
       id: 'all', 
       name: 'Total Geral', 
-      count: mockOrders.length, 
+      count: orders.length, 
       icon: List, 
       color: 'bg-purple-50 text-purple-800 border-purple-200 hover:bg-purple-100',
       iconColor: 'text-purple-500'
@@ -172,38 +187,46 @@ export default function OrdensPage() {
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
-              {filteredOrders.map((order) => (
-                <tr key={order.id} className="hover:bg-gray-50">
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="text-sm font-bold text-gray-900">#{order.number}</div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="text-sm text-gray-900">{order.clientName}</div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="text-sm text-gray-500">
-                      {new Date(order.expeditionDate).toLocaleDateString('pt-BR')}
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    {getStatusBadge(order.status)}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                    <button className="text-gray-600 hover:text-blue-900 mr-4" title="Visualizar">
-                      <Eye className="w-4 h-4" />
-                    </button>
-                    <button className="text-blue-600 hover:text-blue-900" title="Editar">
-                      <Edit2 className="w-4 h-4" />
-                    </button>
+              {isLoading ? (
+                <tr>
+                  <td colSpan={5} className="px-6 py-12 text-center">
+                    <Loader2 className="w-8 h-8 animate-spin text-blue-600 mx-auto" />
+                    <p className="mt-2 text-sm text-gray-500">Carregando ordens...</p>
                   </td>
                 </tr>
-              ))}
-              {filteredOrders.length === 0 && (
+              ) : filteredOrders.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="px-6 py-4 text-center text-sm text-gray-500">
                     Nenhuma ordem encontrada.
                   </td>
                 </tr>
+              ) : (
+                filteredOrders.map((order) => (
+                  <tr key={order.id} className="hover:bg-gray-50">
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <div className="text-sm font-bold text-gray-900">#{order.number}</div>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <div className="text-sm text-gray-900">{order.clients?.name}</div>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <div className="text-sm text-gray-500">
+                        {new Date(order.expedition_date).toLocaleDateString('pt-BR', { timeZone: 'UTC' })}
+                      </div>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      {getStatusBadge(order.status)}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                      <button className="text-gray-600 hover:text-blue-900 mr-4" title="Visualizar">
+                        <Eye className="w-4 h-4" />
+                      </button>
+                      <button className="text-blue-600 hover:text-blue-900" title="Editar">
+                        <Edit2 className="w-4 h-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>
