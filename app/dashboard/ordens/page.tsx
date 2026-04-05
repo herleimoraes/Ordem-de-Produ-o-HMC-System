@@ -116,15 +116,6 @@ export default function OrdensPage() {
             Gerencie e acompanhe o status das ordens de produção.
           </p>
         </div>
-        <div className="mt-4 sm:mt-0">
-          <Link
-            href="/dashboard/ordens/nova"
-            className="inline-flex items-center justify-center px-4 py-2 border border-transparent shadow-sm text-sm font-medium rounded-md text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500"
-          >
-            <Plus className="w-4 h-4 mr-2" />
-            Nova Ordem
-          </Link>
-        </div>
       </div>
 
       {/* Cards */}
@@ -148,23 +139,24 @@ export default function OrdensPage() {
         ))}
       </div>
 
-      {/* List */}
-      <div className="bg-white shadow rounded-lg">
-        <div className="p-4 border-b border-gray-200">
-          <div className="relative rounded-md shadow-sm max-w-md">
-            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-              <Search className="h-5 w-5 text-gray-400" />
-            </div>
-            <input
-              type="text"
-              className="focus:ring-blue-500 focus:border-blue-500 block w-full pl-10 sm:text-sm border-gray-300 rounded-md py-2 border"
-              placeholder="Buscar por número ou cliente..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-            />
+      {/* Barra de Busca Separada */}
+      <div className="bg-white shadow rounded-lg p-4">
+        <div className="relative rounded-md shadow-sm max-w-md">
+          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+            <Search className="h-5 w-5 text-gray-400" />
           </div>
+          <input
+            type="text"
+            className="focus:ring-blue-500 focus:border-blue-500 block w-full pl-10 sm:text-sm border-gray-300 rounded-md py-2 border"
+            placeholder="Buscar por número ou cliente..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
         </div>
+      </div>
 
+      {/* Listagem */}
+      <div className="bg-white shadow rounded-lg overflow-hidden">
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-gray-200">
             <thead className="bg-gray-50">
@@ -232,6 +224,15 @@ export default function OrdensPage() {
           </table>
         </div>
       </div>
+
+      {/* Botão Flutuante (FAB) para Nova Ordem */}
+      <Link
+        href="/dashboard/ordens/nova"
+        className="fixed bottom-6 right-6 z-40 inline-flex items-center justify-center px-5 py-3 border border-transparent shadow-lg text-sm font-medium rounded-full text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-transform hover:scale-105"
+      >
+        <Plus className="w-5 h-5 mr-2" />
+        Nova Ordem
+      </Link>
     </div>
   );
 }
